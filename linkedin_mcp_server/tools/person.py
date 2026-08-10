@@ -11,12 +11,14 @@ from typing import Annotated, Any
 from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import Field
+from pydantic import ValidationError as PydanticValidationError
 
 from linkedin_mcp_server.callbacks import MCPContextProgressCallback
 from linkedin_mcp_server.config.schema import DEFAULT_TOOL_TIMEOUT_SECONDS
 from linkedin_mcp_server.core.exceptions import AuthenticationError
 from linkedin_mcp_server.dependencies import get_ready_extractor, handle_auth_error
 from linkedin_mcp_server.error_handler import raise_tool_error
+from linkedin_mcp_server.profile_management import ProfileUpdate
 from linkedin_mcp_server.scraping import parse_person_sections
 from linkedin_mcp_server.scraping.extractor import FilterValidationError
 
@@ -366,3 +368,52 @@ def register_person_tools(
                 raise_tool_error(relogin_exc, "get_my_profile")
         except Exception as e:
             raise_tool_error(e, "get_my_profile")  # NoReturn
+
+    @mcp.tool(
+        timeout=tool_timeout,
+        title="Update My Profile",
+        annotations={
+            "destructiveHint": True,
+            "idempotentHint": True,
+            "openWorldHint": True,
+        },
+        tags={"person", "profile", "actions"},
+        exclude_args=["extractor"],
+    )
+    async def update_my_profile(
+        profile: dict[str, Any],
+        ctx: Context,
+        extractor: Any | None = None,
+    ) -> dict[str, Any]:
+        """Update explicitly managed fields on the authenticated profile.
+
+        This uses LinkedIn's signed-in web edit forms, not a supported public
+        profile-editing API. Omitted fields and experience records are
+        preserved. Supported keys are ``headline``, ``about``,
+        ``experience_descriptions``, ``projects``, ``remove_project_ids``,
+        ``skills``, ``open_to_work``, and ``notify_network``.
+        """
+        try:
+            try:
+                validated = ProfileUpdate.model_validate(profile)
+            except PydanticValidationError as exc:
+                raise ToolError(f"Invalid profile update: {exc}") from exc
+
+            extractor = extractor or await get_ready_extractor(
+                ctx, tool_name="update_my_profile"
+            )
+            await ctx.report_progress(
+                progress=0, total=100, message="Starting profile update"
+            )
+            result = await extractor.update_my_profile(validated)
+            await ctx.report_progress(progress=100, total=100, message="Complete")
+            return result
+        except ToolError:
+            raise
+        except AuthenticationError as e:
+            try:
+                await handle_auth_error(e, ctx)
+            except Exception as relogin_exc:
+                raise_tool_error(relogin_exc, "update_my_profile")
+        except Exception as e:
+            raise_tool_error(e, "update_my_profile")  # NoReturn

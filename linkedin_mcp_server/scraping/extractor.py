@@ -1904,6 +1904,17 @@ class LinkedInExtractor:
             main_profile_already_loaded=True,
         )
 
+    async def update_my_profile(self, profile: Any) -> dict[str, Any]:
+        """Apply an explicitly managed subset of the authenticated profile.
+
+        Kept as a thin adapter so the mutation implementation remains isolated
+        from the read-only extraction engine while MCP tools retain one
+        dependency-injection surface.
+        """
+        from linkedin_mcp_server.profile_management import LinkedInProfileManager
+
+        return await LinkedInProfileManager(self._page).apply(profile)
+
     async def _read_action_signals(self, username: str) -> ActionSignals:
         """Read locale-independent structural signals for a profile's
         relationship state.

@@ -56,6 +56,10 @@
       "description": "Get the authenticated user's own LinkedIn profile with optional section selection (experience, education, skills, etc.)"
     },
     {
+      "name": "update_my_profile",
+      "description": "Reconcile explicitly managed fields on the authenticated user's profile through LinkedIn's signed-in edit forms"
+    },
+    {
       "name": "connect_with_person",
       "description": "Send a connection request or accept an incoming one, with optional note"
     },

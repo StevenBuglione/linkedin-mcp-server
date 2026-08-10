@@ -39,6 +39,7 @@ This MCP server is **free** and **open source**, supported by [**Unipile**](http
 |------|-------------|--------|
 | `get_person_profile` | Get profile info with explicit section selection (experience, education, interests, honors, languages, certifications, skills, projects, contact_info, posts) | [#590](https://github.com/stickerdaniel/linkedin-mcp-server/issues/590) |
 | `get_my_profile` | Get the authenticated user's own LinkedIn profile (same sections as get_person_profile) | [#590](https://github.com/stickerdaniel/linkedin-mcp-server/issues/590) |
+| `update_my_profile` | Reconcile an explicitly managed subset of the authenticated profile through LinkedIn's signed-in edit forms | [#1](https://github.com/StevenBuglione/linkedin-mcp-server/issues/1) |
 | `connect_with_person` | Send a connection request or accept an incoming one, with optional note | [#407](https://github.com/stickerdaniel/linkedin-mcp-server/issues/407) [#432](https://github.com/stickerdaniel/linkedin-mcp-server/issues/432) [#454](https://github.com/stickerdaniel/linkedin-mcp-server/issues/454) [#629](https://github.com/stickerdaniel/linkedin-mcp-server/issues/629) |
 | `get_sidebar_profiles` | Extract profile URLs from sidebar recommendation sections ("More profiles for you", "Explore premium profiles", "People you may know") on a profile page | working |
 | `get_inbox` | List recent conversations from the LinkedIn messaging inbox | working |
@@ -56,6 +57,15 @@ This MCP server is **free** and **open source**, supported by [**Unipile**](http
 | `get_feed` | Get recent posts from the authenticated user's home feed | working |
 | `search_posts` | Search posts/content globally by keyword (the "Posts" tab) with an optional recency filter (past-24h/past-week/past-month) | working |
 | `close_session` | Close browser session and clean up resources | working |
+
+`update_my_profile` currently manages headline, About text, descriptions on
+explicitly identified experience records, projects, skills, and selected Open
+to Work preferences. Open to Work titles and locations must exactly match a
+canonical LinkedIn suggestion. Omitted fields and experience records are
+preserved. Project URLs are included in the project description because
+LinkedIn exposes links as media rather than a stable form field. Profile editing
+is browser automation, not a supported LinkedIn public API; use it only for your
+own profile and review the payload before execution.
 
 <br/>
 <br/>
