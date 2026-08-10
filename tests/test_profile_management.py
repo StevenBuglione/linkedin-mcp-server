@@ -1,6 +1,7 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from patchright.async_api import Error as PlaywrightError
 from pydantic import ValidationError
 
 from linkedin_mcp_server.profile_management import (
@@ -57,6 +58,20 @@ def test_open_to_work_rejects_noncanonical_workplace_type():
                 "workplace_types": ["Anywhere"],
             }
         )
+
+
+@pytest.mark.asyncio
+async def test_navigate_retries_transient_linkedin_abort():
+    page = MagicMock()
+    page.goto = AsyncMock(
+        side_effect=[PlaywrightError("Page.goto: net::ERR_ABORTED"), None]
+    )
+    page.wait_for_timeout = AsyncMock()
+    manager = LinkedInProfileManager(page)
+
+    await manager._navigate("https://www.linkedin.com/in/example/")
+
+    assert page.goto.await_count == 2
 
 
 @pytest.mark.asyncio

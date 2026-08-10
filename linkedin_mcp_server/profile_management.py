@@ -14,7 +14,12 @@ import re
 from typing import Any, Literal
 from urllib.parse import urlparse
 
-from patchright.async_api import Locator, Page, TimeoutError as PlaywrightTimeoutError
+from patchright.async_api import (
+    Error as PlaywrightError,
+    Locator,
+    Page,
+    TimeoutError as PlaywrightTimeoutError,
+)
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 
@@ -217,7 +222,16 @@ class LinkedInProfileManager:
         }
 
     async def _navigate(self, url: str) -> None:
-        await self._page.goto(url, wait_until="domcontentloaded", timeout=45_000)
+        for attempt in range(3):
+            try:
+                await self._page.goto(
+                    url, wait_until="domcontentloaded", timeout=45_000
+                )
+                break
+            except PlaywrightError as exc:
+                if "net::ERR_ABORTED" not in str(exc) or attempt == 2:
+                    raise
+                await self._page.wait_for_timeout(500)
         await self._page.wait_for_timeout(1_000)
 
     async def _resolve_profile_url(self) -> None:
@@ -245,8 +259,17 @@ class LinkedInProfileManager:
         try:
             await dialog.wait_for(state="hidden", timeout=_FORM_TIMEOUT_MS)
         except PlaywrightTimeoutError as exc:
+            feedback = dialog.locator('[role="alert"], [role="status"]')
+            messages = [
+                " ".join((await item.inner_text()).split())
+                for item in await feedback.all()
+                if await item.is_visible()
+            ]
+            detail = (
+                f" Visible form feedback: {' | '.join(messages)}" if messages else ""
+            )
             raise RuntimeError(
-                "LinkedIn did not close the edit form after Save"
+                f"LinkedIn did not close the edit form after Save.{detail}"
             ) from exc
         await asyncio.sleep(0.5)
 
@@ -300,7 +323,7 @@ class LinkedInProfileManager:
         if await notification.count():
             checked = await notification.first.is_checked()
             if checked != notify_network:
-                await notification.first.click()
+                await notification.first.click(force=True)
         await self._save(dialog)
         return True
 
@@ -515,11 +538,14 @@ class LinkedInProfileManager:
         remove = fieldset.locator('button[aria-label^="Remove "]')
         while await remove.count():
             await remove.first.click(timeout=_FORM_TIMEOUT_MS)
+        await self._page.wait_for_timeout(500)
 
         for value in desired:
             add = fieldset.locator("button[data-test-typeahead-cta__button]").first
             await add.click(timeout=_FORM_TIMEOUT_MS)
             field = fieldset.locator('input[role="combobox"]').first
+            await field.wait_for(state="visible", timeout=_FORM_TIMEOUT_MS)
+            await self._page.wait_for_timeout(250)
             await field.fill(value)
             await self._page.wait_for_timeout(750)
             exact = self._page.locator('[role="option"]:visible').filter(
@@ -530,6 +556,7 @@ class LinkedInProfileManager:
                     f"LinkedIn did not return an exact canonical match for {value!r}"
                 )
             await exact.first.click(timeout=_FORM_TIMEOUT_MS)
+            await self._page.wait_for_timeout(500)
 
         return True
 
