@@ -108,3 +108,12 @@ async def test_apply_reconciles_open_to_work(monkeypatch):
             "status": "updated",
         }
     ]
+
+
+@pytest.mark.asyncio
+async def test_ensure_skill_uses_case_insensitive_loaded_skill_cache():
+    manager = LinkedInProfileManager(MagicMock())
+    manager._known_skills = {"powershell", "terraform"}
+
+    assert await manager._ensure_skill("PowerShell") is False
+    assert await manager._ensure_skill("Terraform") is False

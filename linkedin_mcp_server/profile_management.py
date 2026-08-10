@@ -148,6 +148,7 @@ class LinkedInProfileManager:
     def __init__(self, page: Page):
         self._page = page
         self._profile_url = _PROFILE_URL
+        self._known_skills: set[str] | None = None
 
     async def apply(self, update: ProfileUpdate) -> dict[str, Any]:
         await self._resolve_profile_url()
@@ -374,11 +375,15 @@ class LinkedInProfileManager:
         return True
 
     async def _ensure_skill(self, skill: str) -> bool:
-        await self._navigate(f"{self._profile_url}details/skills/")
-        escaped = self._css_attribute_value(skill)
-        if await self._page.locator(f'a[aria-label="Edit {escaped} skill"]').count():
+        if self._known_skills is None:
+            await self._load_known_skills()
+        known_skills = self._known_skills
+        assert known_skills is not None
+        if skill.casefold() in known_skills:
             return False
 
+        if "/details/skills/" not in self._page.url:
+            await self._navigate(f"{self._profile_url}details/skills/")
         add = self._page.locator('a[href*="/skills/edit/forms/new/"]').first
         if await add.count() == 0:
             raise RuntimeError("LinkedIn did not expose the add-skill form")
@@ -394,7 +399,37 @@ class LinkedInProfileManager:
         if await exact.count():
             await exact.first.click(timeout=_FORM_TIMEOUT_MS)
         await self._save(dialog)
+        known_skills.add(skill.casefold())
         return True
+
+    async def _load_known_skills(self) -> None:
+        await self._navigate(f"{self._profile_url}details/skills/")
+        main = self._page.locator("main").first
+        await main.wait_for(state="visible", timeout=_FORM_TIMEOUT_MS)
+        known: set[str] = set()
+        unchanged_passes = 0
+
+        for _ in range(50):
+            labels = await self._page.locator(
+                'a[aria-label^="Edit "][aria-label$=" skill"]'
+            ).all()
+            before = len(known)
+            for anchor in labels:
+                label = await anchor.get_attribute("aria-label")
+                if label and label.startswith("Edit ") and label.endswith(" skill"):
+                    known.add(label[5:-6].strip().casefold())
+
+            if len(known) == before:
+                unchanged_passes += 1
+            else:
+                unchanged_passes = 0
+            if unchanged_passes >= 2:
+                break
+
+            await main.evaluate("element => element.scrollTop = element.scrollHeight")
+            await self._page.wait_for_timeout(500)
+
+        self._known_skills = known
 
     async def _update_open_to_work(self, update: OpenToWorkUpdate) -> bool:
         await self._navigate(self._profile_url)
