@@ -35,6 +35,7 @@ def _make_mock_extractor(scrape_result: dict) -> MagicMock:
     mock.search_conversations = AsyncMock(return_value=scrape_result)
     mock.send_message = AsyncMock(return_value=scrape_result)
     mock.get_my_profile = AsyncMock(return_value=scrape_result)
+    mock.update_my_profile = AsyncMock(return_value=scrape_result)
     mock.search_companies = AsyncMock(return_value=scrape_result)
     mock.search_posts = AsyncMock(return_value=scrape_result)
     mock.get_company_employees = AsyncMock(return_value=scrape_result)
@@ -64,6 +65,49 @@ class TestPersonTool:
         assert "main_profile" in result["sections"]
         assert "pages_visited" not in result
         assert "sections_requested" not in result
+
+    async def test_update_my_profile(self, mock_context):
+        expected = {
+            "url": "https://www.linkedin.com/in/test-user/",
+            "status": "success",
+            "operations": [],
+            "errors": [],
+        }
+        mock_extractor = _make_mock_extractor(expected)
+
+        from linkedin_mcp_server.profile_management import ProfileUpdate
+        from linkedin_mcp_server.tools.person import register_person_tools
+
+        mcp = FastMCP("test")
+        register_person_tools(mcp)
+
+        tool_fn = await get_tool_fn(mcp, "update_my_profile")
+        result = await tool_fn(
+            {"headline": "Software Engineer"},
+            mock_context,
+            extractor=mock_extractor,
+        )
+
+        assert result == expected
+        argument = mock_extractor.update_my_profile.await_args.args[0]
+        assert isinstance(argument, ProfileUpdate)
+        assert argument.headline == "Software Engineer"
+
+    async def test_update_my_profile_rejects_invalid_payload(self, mock_context):
+        from fastmcp.exceptions import ToolError
+
+        from linkedin_mcp_server.tools.person import register_person_tools
+
+        mcp = FastMCP("test")
+        register_person_tools(mcp)
+        tool_fn = await get_tool_fn(mcp, "update_my_profile")
+
+        with pytest.raises(ToolError, match="Invalid profile update"):
+            await tool_fn(
+                {"headline": "", "unexpected": True},
+                mock_context,
+                extractor=_make_mock_extractor({}),
+            )
 
     async def test_get_person_profile_with_sections(self, mock_context):
         """Verify sections parameter is passed through."""
@@ -1260,6 +1304,7 @@ class TestToolTimeouts:
 
         tool_names = (
             "get_person_profile",
+            "update_my_profile",
             "connect_with_person",
             "get_sidebar_profiles",
             "search_people",
@@ -1291,6 +1336,7 @@ class TestToolTimeouts:
         tool_names = (
             "get_person_profile",
             "get_my_profile",
+            "update_my_profile",
             "connect_with_person",
             "get_sidebar_profiles",
             "search_people",
