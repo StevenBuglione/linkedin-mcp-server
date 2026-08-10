@@ -251,9 +251,13 @@ class LinkedInProfileManager:
         await dialog.wait_for(state="visible", timeout=_FORM_TIMEOUT_MS)
         return dialog
 
-    async def _save(self, dialog: Locator) -> None:
+    async def _save(self, dialog: Locator, button_selector: str | None = None) -> None:
         button = (
-            dialog.locator("button").filter(has_text=self._ACTION_TEXT["save"]).last
+            dialog.locator(button_selector).first
+            if button_selector is not None
+            else dialog.locator("button")
+            .filter(has_text=self._ACTION_TEXT["save"])
+            .last
         )
         await button.click(timeout=_FORM_TIMEOUT_MS)
         try:
@@ -265,11 +269,14 @@ class LinkedInProfileManager:
                 for item in await feedback.all()
                 if await item.is_visible()
             ]
+            invalid = await dialog.locator('[aria-invalid="true"]').count()
+            summary = " ".join((await dialog.inner_text()).split())[-1_500:]
             detail = (
-                f" Visible form feedback: {' | '.join(messages)}" if messages else ""
+                f" Visible form feedback: {' | '.join(messages)}." if messages else ""
             )
             raise RuntimeError(
-                f"LinkedIn did not close the edit form after Save.{detail}"
+                "LinkedIn did not close the edit form after Save."
+                f"{detail} Invalid fields: {invalid}. Form text: {summary}"
             ) from exc
         await asyncio.sleep(0.5)
 
@@ -323,7 +330,7 @@ class LinkedInProfileManager:
         if await notification.count():
             checked = await notification.first.is_checked()
             if checked != notify_network:
-                await notification.first.click(force=True)
+                await notification.first.evaluate("element => element.click()")
         await self._save(dialog)
         return True
 
@@ -502,11 +509,18 @@ class LinkedInProfileManager:
             if not changed:
                 await self._dismiss(dialog)
                 return False
-            await self._save(dialog)
+            await self._page.wait_for_timeout(2_000)
+            await self._save(
+                dialog,
+                'button[data-view-name="open-to-work-job-preferences-save"]',
+            )
             return True
         except Exception:
             if await dialog.is_visible():
-                await self._dismiss(dialog)
+                try:
+                    await self._dismiss(dialog)
+                except Exception:
+                    pass
             raise
 
     async def _reconcile_toggle_buttons(
