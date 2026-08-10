@@ -549,9 +549,12 @@ class LinkedInProfileManager:
         if current == desired:
             return False
 
-        remove = fieldset.locator('button[aria-label^="Remove "]')
-        while await remove.count():
-            await remove.first.click(timeout=_FORM_TIMEOUT_MS)
+        for value in current:
+            escaped = self._css_attribute_value(f"Remove {value}")
+            remove = fieldset.locator(f'button[aria-label="{escaped}"]').first
+            if await remove.count():
+                await remove.evaluate("element => element.click()")
+                await self._page.wait_for_timeout(500)
         await self._page.wait_for_timeout(500)
 
         for value in desired:
